@@ -19,6 +19,9 @@ local function press(key)
 end
 
 local w, b = api.nvim_get_current_win(), api.nvim_get_current_buf()
+vim.o.hlsearch = true
+fn.setreg("/", "中文")
+vim.v.hlsearch = 1
 local other = api.nvim_create_buf(true, false)
 api.nvim_buf_set_lines(b, 0, -1, false, { "first", "second", "last" })
 api.nvim_buf_set_lines(other, 0, -1, false, { "second file" })
@@ -38,14 +41,16 @@ assert(vim.wo.foldcolumn == "0" and vim.bo.syntax == "OFF")
 assert(vim.wo.winbar:find("Grep · first") and not vim.wo.winbar:find("Content"))
 assert(fn.getqflist({ title = 0 }).title == "Content · Grep (first)")
 assert(fn.getqflist()[1].col == 3 and api.nvim_win_get_cursor(w)[2] == 2)
-local ns = api.nvim_get_namespaces()["quickfix.groups"]
-local matches = {}
-for _, mark in ipairs(api.nvim_buf_get_extmarks(0, ns, { 0, 0 }, { 0, -1 }, { details = true })) do
-  if mark[4].hl_group == "QuickfixMatch" then
-    matches[#matches + 1] = fn.getline(1):sub(mark[3] + 1, mark[4].end_col)
+local function check_search()
+  assert(vim.v.hlsearch == 1 and fn.getreg("/") == "中文")
+  local hl = vim.opt_local.winhighlight:get()
+  assert(not hl.Search and not hl.CurSearch)
+  local ns = api.nvim_get_namespaces()["quickfix.groups"]
+  for _, mark in ipairs(api.nvim_buf_get_extmarks(0, ns, { 0, 0 }, { 0, -1 }, { details = true })) do
+    assert(not mark[4].hl_group or mark[4].hl_group == "QuickfixMeta")
   end
 end
-assert(vim.deep_equal(matches, { "first", "FIRST" }))
+check_search()
 assert(fn.winsaveview().topfill == 1)
 vim.cmd("normal! zM")
 assert(fn.foldclosedend(1) == 2 and fn.foldclosedend(3) == 3)
@@ -90,10 +95,11 @@ assert(api.nvim_get_current_win() == q and fn.line(".") == 4)
 press("q")
 
 api.nvim_set_current_win(w)
-fn.setloclist(w, {}, " ", { items = items, title = "Local" })
+fn.setloclist(w, {}, " ", { items = items, title = "Content · Grep (first)" })
 vim.cmd("lopen")
 settle()
 local loc = api.nvim_get_current_win()
+check_search()
 assert(vim.wo.winbar:find("Location List"))
 assert(fn.getline(1) == "    1  中文 first | FIRST" and vim.wo.foldcolumn == "0")
 press("s")

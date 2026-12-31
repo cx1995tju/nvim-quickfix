@@ -13,15 +13,12 @@ function M.colors()
   color("QuickfixPath", { fg = dark and "#70cbd3" or "#006775", ctermfg = 6, bold = true })
   color("QuickfixMeta", { fg = dark and "#929292" or "#676767", ctermfg = 8 })
   color("QuickfixSelected", { fg = dark and "#98c379" or "#307432", ctermfg = 2 })
-  color("QuickfixMatch", { fg = "#222222", bg = "#eac54f", ctermfg = 0, ctermbg = 11 })
 end
 
-local function line(e)
+local function prefix(e)
   local pos = e.lnum > 0 and tostring(e.lnum) or "-"
   local kind = e.type ~= "" and e.type .. " " or ""
-  local body = e.text:gsub("^%s+", ""):gsub("[\r\n]+", " ↵ ")
-  local prefix = ("%5s  "):format(pos)
-  return prefix .. kind .. body, #prefix, kind
+  return ("%5s  "):format(pos), kind
 end
 
 local function heading(g, arrow)
@@ -34,8 +31,8 @@ end
 -- Keep the native title intact for history, copies and AI context.
 local function search_title(title)
   local scope, mode, query = title:match("^(.-)Content · (.-) %((.+)%)$")
-  if mode then return scope .. mode .. " · " .. query, query end
-  return title, title:match("^Content %((.+)%)$")
+  if mode then return scope .. mode .. " · " .. query end
+  return title
 end
 
 function M.format(info)
@@ -44,7 +41,10 @@ function M.format(info)
   local out = {}
   for i = info.start_idx, info.end_idx do
     if not data.items or not data.items[i] then return {} end
-    out[#out + 1] = line(data.items[i])
+    local item = data.items[i]
+    local pos, kind = prefix(item)
+    local body = item.text:gsub("^%s+", ""):gsub("[\r\n]+", " ↵ ")
+    out[#out + 1] = pos .. kind .. body
   end
   return out
 end
@@ -65,7 +65,7 @@ end
 
 function M.bar(q)
   local m = q.model
-  local title = ("%s [%d/%d]  %s"):format(m.name, m.nr, m.total, (search_title(m.title)))
+  local title = ("%s [%d/%d]  %s"):format(m.name, m.nr, m.total, search_title(m.title))
   local n = vim.tbl_count(m.selected)
   local state = (q.preview and "" or "  Preview off") .. (n > 0 and ("  %d selected"):format(n) or "")
   vim.wo[q.win][0].winbar = title:gsub("%%", "%%%%"):gsub("[\r\n]", " ") .. "%=" .. state .. "  %l/%L"
@@ -112,23 +112,13 @@ function M.draw(q)
       virt_lines_above = true, virt_lines = { heading(g, "▾") },
     })
   end
-  local _, query = search_title(m.title)
-  if query then query = query:lower() end
   for i, e in ipairs(m.items) do
-    local text, offset, kind = line(e)
+    local pos, kind = prefix(e)
+    local offset = #pos
     api.nvim_buf_add_highlight(b, ns, "QuickfixMeta", i - 1, 0, offset)
     if kind ~= "" then
       local hl = ({ E = "DiagnosticError", W = "DiagnosticWarn", I = "DiagnosticInfo" })[e.type] or "DiagnosticHint"
       api.nvim_buf_add_highlight(b, ns, hl, i - 1, offset, offset + #kind)
-    end
-    if query then
-      local body, start = text:lower(), offset + #kind + 1
-      while true do
-        local from, to = body:find(query, start, true)
-        if not from then break end
-        api.nvim_buf_add_highlight(b, ns, "QuickfixMatch", i - 1, from - 1, to)
-        start = to + 1
-      end
     end
   end
   M.mark(q)
