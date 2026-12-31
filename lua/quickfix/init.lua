@@ -73,9 +73,7 @@ local function sync(q, i, preview)
   if not q.model.items[i] or not list.position(q, i) then return end
   if list.visible(q) then
     if api.nvim_win_get_cursor(q.win)[1] ~= i then api.nvim_win_set_cursor(q.win, { i, 0 }) end
-    if i == 1 and api.nvim_get_current_win() == q.win and fn.foldclosed(1) < 0 then
-      fn.winrestview({ topfill = 1 })
-    end
+    if i == 1 and api.nvim_get_current_win() == q.win then view.show_heading() end
     q.row = i
   end
   if preview and q.preview then show(q, i) end
@@ -129,6 +127,12 @@ function M.open()
 end
 
 local function maps(b)
+  -- Reopening the first fold can hide its virtual heading without moving the cursor.
+  api.nvim_clear_autocmds({ group = "QuickfixReader", event = "SafeState", buffer = b })
+  api.nvim_create_autocmd("SafeState", {
+    group = "QuickfixReader", buffer = b,
+    callback = function() if fn.line(".") == 1 then view.show_heading() end end,
+  })
   local function map(keys, desc, action)
     vim.keymap.set("n", keys, function()
       local q = current()
@@ -227,6 +231,8 @@ function M.setup(opts)
   _G.QuickfixView = view
   vim.o.quickfixtextfunc = "v:lua.QuickfixView.format"
   local group = api.nvim_create_augroup("QuickfixReader", { clear = true })
+  view.colors()
+  api.nvim_create_autocmd("ColorScheme", { group = group, callback = view.colors })
   api.nvim_create_autocmd({ "BufWinEnter", "WinEnter" }, {
     group = group, callback = function()
       if vim.bo.buftype == "quickfix" then attach(api.nvim_get_current_win()) end

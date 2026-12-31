@@ -1,7 +1,7 @@
 -- From the repository root: nvim --headless -u NONE -i NONE -n -l tests/session.lua
 local api, fn = vim.api, vim.fn
 vim.opt.runtimepath:prepend(fn.getcwd())
-vim.o.columns, vim.o.lines = 144, 42
+vim.cmd("syntax enable")
 local context
 local reader = require("quickfix")
 reader.setup({ ai = { agent = function(ctx) context = ctx end } })
@@ -23,21 +23,36 @@ local other = api.nvim_create_buf(true, false)
 api.nvim_buf_set_lines(b, 0, -1, false, { "first", "second", "last" })
 api.nvim_buf_set_lines(other, 0, -1, false, { "second file" })
 local items = {
-  { bufnr = b, lnum = 1, col = 1, text = "first" },
+  { bufnr = b, lnum = 1, col = 3, text = "  \t中文 first | FIRST" },
   { bufnr = b, lnum = 2, text = "second" },
   { bufnr = other, lnum = 1, text = "warning", type = "W", user_data = { code = 42 } },
   { bufnr = b, lnum = 3, text = "last" },
 }
-fn.setqflist({}, " ", { items = items, title = "Content (first)", context = { test = 42 } })
+fn.setqflist({}, " ", { items = items, title = "Content · Grep (first)", context = { test = 42 } })
 vim.cmd("copen")
 settle()
 local q = api.nvim_get_current_win()
 assert(fn.winlayout()[1] == "row" and fn.winlayout()[2][1][2] == q)
-assert(fn.line("$") == 4 and fn.getline(1):find("first"))
+assert(fn.line("$") == 4 and fn.getline(1) == "    1  中文 first | FIRST")
+assert(vim.wo.foldcolumn == "0" and vim.bo.syntax == "OFF")
+assert(vim.wo.winbar:find("Grep · first") and not vim.wo.winbar:find("Content"))
+assert(fn.getqflist({ title = 0 }).title == "Content · Grep (first)")
+assert(fn.getqflist()[1].col == 3 and api.nvim_win_get_cursor(w)[2] == 2)
+local ns = api.nvim_get_namespaces()["quickfix.groups"]
+local matches = {}
+for _, mark in ipairs(api.nvim_buf_get_extmarks(0, ns, { 0, 0 }, { 0, -1 }, { details = true })) do
+  if mark[4].hl_group == "QuickfixMatch" then
+    matches[#matches + 1] = fn.getline(1):sub(mark[3] + 1, mark[4].end_col)
+  end
+end
+assert(vim.deep_equal(matches, { "first", "FIRST" }))
 assert(fn.winsaveview().topfill == 1)
 vim.cmd("normal! zM")
 assert(fn.foldclosedend(1) == 2 and fn.foldclosedend(3) == 3)
+vim.cmd("redraw!")
 vim.cmd("normal! zR")
+api.nvim_exec_autocmds("SafeState", { buffer = 0 })
+assert(fn.winsaveview().topfill == 1)
 press("p")
 press("J")
 assert(fn.line(".") == 3 and api.nvim_win_get_buf(w) == b)
@@ -80,6 +95,7 @@ vim.cmd("lopen")
 settle()
 local loc = api.nvim_get_current_win()
 assert(vim.wo.winbar:find("Location List"))
+assert(fn.getline(1) == "    1  中文 first | FIRST" and vim.wo.foldcolumn == "0")
 press("s")
 press("zN")
 assert(#fn.getloclist(w) == 3 and #fn.getqflist() == 4)
