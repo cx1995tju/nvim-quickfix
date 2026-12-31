@@ -239,7 +239,8 @@ function M.setup(opts)
     end,
   })
   api.nvim_create_autocmd("CursorMoved", {
-    group = group, callback = function(ev)
+    -- Preview loads real files here. Allow BufReadPost and FileType to run.
+    group = group, nested = true, callback = function(ev)
       if vim.bo[ev.buf].buftype ~= "quickfix" then return end
       local q = current()
       local i = fn.line(".")

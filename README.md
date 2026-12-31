@@ -64,7 +64,7 @@ Quickfix 全局共享，Location List 归属原文件窗口。关闭列表后，
 
 ## 测试
 
-在仓库根目录执行。测试使用内存 buffer 和 AI 回调，无需安装其他插件。
+在仓库根目录执行。测试使用内存 buffer、仓库内的 Lua 文件和 AI 回调，无需安装其他插件。
 
 ```sh
 nvim --headless -u NONE -i NONE -n -l tests/session.lua

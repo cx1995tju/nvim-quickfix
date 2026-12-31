@@ -125,4 +125,38 @@ settle()
 assert(fn.winnr("$") == 1)
 press("[q")
 assert(fn.winnr("$") == 2 and vim.bo.buftype == "quickfix")
+-- A fresh file first seen via j/k must run normal filetype detection before reading.
+press("q")
+vim.cmd("filetype on")
+for _, case in ipairs({
+  { loc = false, file = "lua/quickfix/view.lua", read = "<CR>" },
+  { loc = true, file = "lua/quickfix/list.lua", read = "t" },
+}) do
+  local owner = api.nvim_get_current_win()
+  local target = fn.bufadd(fn.fnamemodify(case.file, ":p"))
+  assert(not api.nvim_buf_is_loaded(target))
+  local detected = false
+  api.nvim_create_autocmd("FileType", {
+    buffer = target, once = true, callback = function(ev) detected = ev.match == "lua" end,
+  })
+  local rows = { { bufnr = b, lnum = 1 }, { bufnr = target, lnum = 2 } }
+  if case.loc then
+    fn.setloclist(owner, rows, " ")
+    vim.cmd("lopen")
+  else
+    fn.setqflist(rows, " ")
+    vim.cmd("copen")
+  end
+  settle()
+  vim.cmd("normal! j")
+  api.nvim_exec_autocmds("CursorMoved", {})
+  settle()
+  assert(api.nvim_win_get_buf(owner) == target and vim.bo.buftype == "quickfix")
+  assert(detected and vim.bo[target].filetype == "lua", "preview skipped FileType")
+  press(case.read)
+  assert(api.nvim_get_current_buf() == target and vim.bo.filetype == "lua")
+  reader.open()
+  settle()
+  press("q")
+end
 print("Quickfix and Location List session passed")
