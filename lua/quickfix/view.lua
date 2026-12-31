@@ -52,7 +52,7 @@ end
 function M.fold(i)
   local m = models[api.nvim_get_current_buf()]
   local g = m and m.rows[i]
-  if not g then return 0 end
+  if not g or g.first == g.last then return 0 end
   return g.first == i and ">1" or 1
 end
 
@@ -100,7 +100,7 @@ function M.draw(q)
   vim.bo[b].syntax = "OFF"
   local wo = vim.wo[q.win][0]
   wo.number, wo.relativenumber, wo.wrap, wo.cursorline = false, false, false, true
-  wo.signcolumn, wo.foldcolumn, wo.foldminlines = "yes:1", "0", 0
+  wo.signcolumn, wo.foldcolumn, wo.foldminlines = "yes:1", "0", 1
   vim.opt_local.fillchars:append({ fold = " " })
   vim.opt_local.winhighlight:append({ QuickFixLine = "CursorLine" })
   wo.foldtext = "v:lua.QuickfixView.foldtext()"
@@ -109,7 +109,7 @@ function M.draw(q)
   api.nvim_buf_clear_namespace(b, ns, 0, -1)
   for _, g in ipairs(m.groups) do
     api.nvim_buf_set_extmark(b, ns, g.first - 1, 0, {
-      virt_lines_above = true, virt_lines = { heading(g, "▾") },
+      virt_lines_above = true, virt_lines = { heading(g, g.first == g.last and "·" or "▾") },
     })
   end
   for i, e in ipairs(m.items) do
@@ -145,7 +145,7 @@ function M.help(q)
     "  ]Q / [Q      Next / previous file group (also J / K)",
     "  Ctrl+o/i     Older / newer list  H         Find history",
     "  <leader>wQ   Return to list      q         Close list",
-    "  za           Toggle group        zM / zR   Fold / open all",
+    "  za           Toggle group        zM / zR   Fold / open groups",
   }
   local width = math.min(66, vim.o.columns - 4)
   local height = 0
