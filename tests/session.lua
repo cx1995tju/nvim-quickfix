@@ -145,8 +145,46 @@ assert(fn.winnr("$") == 1)
 press("[q")
 assert(fn.winnr("$") == 2 and vim.bo.buftype == "quickfix")
 check_bottom()
--- A fresh file first seen via j/k must run normal filetype detection before reading.
 press("q")
+
+-- A zoom (tab split) shares the list and must not recreate the preview on j/k.
+for _, loc in ipairs({ false, true }) do
+  local owner = api.nvim_get_current_win()
+  if loc then
+    fn.setloclist(owner, items, " ")
+    vim.cmd("lopen")
+  else
+    fn.setqflist(items, " ")
+    vim.cmd("copen")
+  end
+  settle()
+  local original = api.nvim_get_current_win()
+  local global = fn.getqflist({ id = 0, idx = 0 })
+  vim.cmd("tab split")
+  settle()
+  assert(vim.wo.winbar:find(loc and "Location List" or "Quickfix"))
+  for _, k in ipairs({ "j", "k", "j" }) do
+    vim.cmd("normal! " .. k)
+    api.nvim_exec_autocmds("CursorMoved", {})
+    settle()
+    assert(fn.winnr("$") == 1 and vim.bo.buftype == "quickfix")
+  end
+  press("s")
+  press("zn")
+  assert(fn.line("$") == 1 and fn.getline(1):find("second"))
+  press("<C-o>")
+  assert(fn.line(".") == 3 and fn.winnr("$") == 1)
+  if loc then assert(vim.deep_equal(global, fn.getqflist({ id = 0, idx = 0 }))) end
+  local copy = fn.tabpagenr()
+  api.nvim_set_current_win(original)
+  vim.cmd(copy .. "tabclose")
+  settle()
+  assert(api.nvim_get_current_win() == original and fn.line(".") == 3)
+  assert(api.nvim_win_get_buf(owner) == other)
+  press("q")
+end
+
+-- A fresh file first seen via j/k must run normal filetype detection before reading.
 vim.cmd("filetype on")
 for _, case in ipairs({
   { loc = false, file = "lua/quickfix/view.lua", read = "<CR>" },

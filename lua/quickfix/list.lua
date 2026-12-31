@@ -8,6 +8,7 @@ function M.visible(q)
 end
 
 local function owner(q)
+  if q.source and M.visible(q.source) then return q.source.win end
   if M.visible(q) then return q.win end
   if q.owner and q.owner ~= 0 and api.nvim_win_is_valid(q.owner) then return q.owner end
 end
@@ -22,7 +23,11 @@ end
 local function set(q, action, what)
   if not q.loc then return fn.setqflist({}, action, what) == 0 end
   local w = owner(q)
-  return w and fn.setloclist(w, {}, action, what) == 0
+  if not w then return false end
+  if q.source and action == " " then
+    return api.nvim_win_call(w, function() return fn.setloclist(0, {}, action, what) == 0 end)
+  end
+  return fn.setloclist(w, {}, action, what) == 0
 end
 
 function M.position(q, idx)
@@ -104,7 +109,7 @@ end
 function M.history(q, nr)
   local total = M.get(q, { nr = "$" }).nr
   if not total or nr < 1 or nr > total then return end
-  api.nvim_win_call(q.win, function()
+  api.nvim_win_call(q.loc and owner(q) or q.win, function()
     vim.cmd(("silent %d%shistory"):format(nr, q.loc and "l" or "c"))
   end)
 end

@@ -210,6 +210,15 @@ local function maps(b)
   end)
 end
 
+-- :tab split keeps the original list open, unlike CTRL-W T which moves it.
+local function zoom_source(q)
+  if #api.nvim_tabpage_list_wins(q.tab) ~= 1 then return end
+  local prev = fn.tabpagenr("#")
+  if prev == 0 then return end
+  local src = windows[fn.win_getid(fn.tabpagewinnr(prev), prev)]
+  if src and src.buf == q.buf and src.tab ~= q.tab and list.visible(src) then return src end
+end
+
 local function attach(w)
   if not api.nvim_win_is_valid(w) then return end
   local b = api.nvim_win_get_buf(w)
@@ -234,7 +243,15 @@ local function attach(w)
     api.nvim_win_call(w, function()
       if not q.layout then
         q.layout = true
-        layout(q)
+        local src = zoom_source(q)
+        if src then
+          -- A tab copy of a location list reports itself as a global quickfix window.
+          q.source, q.loc, q.owner = src, src.loc, src.owner
+          q.preview, q.read = false, nil
+          q.model, q.tick = src.model, src.tick
+        else
+          layout(q)
+        end
       end
       local changed = q.tick ~= api.nvim_buf_get_changedtick(b)
       if changed then
@@ -244,7 +261,9 @@ local function attach(w)
         view.bar(q)
       end
       local i = list.get(q, { idx = 0 }).idx
-      if i and i > 0 then sync(q, i, changed and focused and is_file(q.read)) end
+      local refresh = changed or q.resume
+      q.resume = nil
+      if i and i > 0 then sync(q, i, refresh and focused and is_file(q.read)) end
     end)
   end)
 end
@@ -257,8 +276,16 @@ function M.setup(opts)
   view.colors()
   api.nvim_create_autocmd("ColorScheme", { group = group, callback = view.colors })
   api.nvim_create_autocmd({ "BufWinEnter", "WinEnter" }, {
-    group = group, callback = function()
-      if vim.bo.buftype == "quickfix" then attach(api.nvim_get_current_win()) end
+    group = group, callback = function(ev)
+      if vim.bo.buftype ~= "quickfix" then return end
+      local w = api.nvim_get_current_win()
+      attach(w)
+      -- Native history refreshes the source window, not its tab copy.
+      if ev.event == "BufWinEnter" then
+        for copy, q in pairs(windows) do
+          if q.source and q.source.win == w then attach(copy) end
+        end
+      end
     end,
   })
   api.nvim_create_autocmd("CursorMoved", {
@@ -273,6 +300,8 @@ function M.setup(opts)
   api.nvim_create_autocmd("WinClosed", {
     group = group, callback = function(ev)
       local w = tonumber(ev.match)
+      local q = windows[w]
+      if q and q.source then q.source.resume = true end
       windows[w], readers[w] = nil, nil
     end,
   })
