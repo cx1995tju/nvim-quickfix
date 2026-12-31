@@ -25,15 +25,41 @@ local function link(q, w)
   readers[w] = q
 end
 
+local function bottom_height(q, height)
+  local limit = math.max(1, math.floor(vim.o.lines * 0.45))
+  api.nvim_win_set_height(q.win, math.min(config.height or height, limit))
+  vim.wo[q.win].winfixheight = true
+end
+
+local function layout(q)
+  if #api.nvim_tabpage_list_wins(q.tab) < 2 then return end
+  if config.width then
+    vim.wo[q.win].winfixheight = false
+    vim.cmd("wincmd H")
+    api.nvim_win_set_width(q.win, math.min(config.width, math.floor(vim.o.columns * 0.45)))
+    return
+  end
+  local tree = fn.winlayout()
+  local height = api.nvim_win_get_height(q.win)
+  if tree[1] ~= "col" or tree[2][#tree[2]][2] ~= q.win then
+    vim.cmd("wincmd J")
+  end
+  bottom_height(q, height)
+end
+
 local function split(q, how)
   local base = is_file(q.read) and api.nvim_win_get_tabpage(q.read) == q.tab and q.read or q.win
   local w
   api.nvim_win_call(base, function()
     if how == "t" then vim.cmd("tabnew")
+    elseif how == "preview" and not config.width then vim.cmd("aboveleft new")
     elseif how == "x" then vim.cmd("belowright new")
     else vim.cmd("belowright vnew") end
     w = api.nvim_get_current_win()
   end)
+  if how == "preview" and not config.width then
+    bottom_height(q, 10)
+  end
   return w
 end
 
@@ -47,7 +73,7 @@ local function show(q, i, how, target)
     w = split(q, how)
   elseif not is_file(w) or (not target and api.nvim_win_get_tabpage(w) ~= q.tab) then
     if not list.visible(q) then return end
-    w = split(q, "v")
+    w = split(q, "preview")
     link(q, w)
   end
   readers[w] = q
@@ -119,10 +145,11 @@ function M.open()
   if q and q.loc then
     if not q.owner or q.owner == 0 or not api.nvim_win_is_valid(q.owner) then return vim.notify("Location List owner closed") end
     api.nvim_set_current_win(q.owner)
-    vim.cmd("topleft vertical lopen")
+    vim.cmd(config.width and "topleft vertical lopen" or "botright lopen")
   else
     local win = fn.getqflist({ winid = 0 }).winid
-    if win and win > 0 then api.nvim_set_current_win(win) else vim.cmd("topleft vertical copen") end
+    if win and win > 0 then return api.nvim_set_current_win(win) end
+    vim.cmd(config.width and "topleft vertical copen" or "botright copen")
   end
 end
 
@@ -207,11 +234,7 @@ local function attach(w)
     api.nvim_win_call(w, function()
       if not q.layout then
         q.layout = true
-        vim.wo[w].winfixheight = false
-        if #api.nvim_tabpage_list_wins(q.tab) > 1 then
-          vim.cmd("wincmd H")
-          api.nvim_win_set_width(w, math.min(config.width or 52, math.floor(vim.o.columns * 0.45)))
-        end
+        layout(q)
       end
       local changed = q.tick ~= api.nvim_buf_get_changedtick(b)
       if changed then

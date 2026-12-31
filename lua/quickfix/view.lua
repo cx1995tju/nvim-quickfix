@@ -21,10 +21,25 @@ local function prefix(e)
   return ("%5s  "):format(pos), kind
 end
 
-local function heading(g, arrow)
+local function body(item)
+  return (item.text:gsub("^%s+", ""):gsub("[\r\n]+", " ↵ "))
+end
+
+local function heading(g, arrow, compact)
+  local dir, name = g.path:match("^(.*/)([^/]+)$")
+  dir, name = dir or "", name or g.path
+  if compact and dir ~= "" then
+    -- Reserve room for the match in narrow windows. Keep the filename intact.
+    local budget = api.nvim_win_get_width(0) - 38 - fn.strdisplaywidth(name)
+    if fn.strdisplaywidth(dir) > budget then
+      dir = fn.pathshorten(dir)
+      if fn.strdisplaywidth(dir) > budget then dir = "…/" end
+    end
+  end
   return {
-    { arrow .. " " .. g.path, "QuickfixPath" },
-    { " (" .. (g.last - g.first + 1) .. ")", "QuickfixMeta" },
+    { ("%s %3d  "):format(arrow, g.last - g.first + 1), "QuickfixMeta" },
+    { dir, "QuickfixMeta" },
+    { name, "QuickfixPath" },
   }
 end
 
@@ -43,8 +58,7 @@ function M.format(info)
     if not data.items or not data.items[i] then return {} end
     local item = data.items[i]
     local pos, kind = prefix(item)
-    local body = item.text:gsub("^%s+", ""):gsub("[\r\n]+", " ↵ ")
-    out[#out + 1] = pos .. kind .. body
+    out[#out + 1] = pos .. kind .. body(item)
   end
   return out
 end
@@ -52,15 +66,21 @@ end
 function M.fold(i)
   local m = models[api.nvim_get_current_buf()]
   local g = m and m.rows[i]
-  if not g or g.first == g.last then return 0 end
+  if not g then return 0 end
   return g.first == i and ">1" or 1
 end
 
 function M.foldtext()
   local m = models[api.nvim_get_current_buf()]
   local g = m and m.rows[vim.v.foldstart]
-  if g then return heading(g, "▸") end
-  return fn.foldtext()
+  if not g then return fn.foldtext() end
+  if g.first ~= g.last then return heading(g, "▸") end
+  local item = m.items[g.first]
+  local chunks = heading(g, "·", true)
+  local pos, kind = prefix(item)
+  chunks[#chunks + 1] = { ":" .. vim.trim(pos) .. "  ", "QuickfixMeta" }
+  chunks[#chunks + 1] = { kind .. body(item), "Normal" }
+  return chunks
 end
 
 function M.bar(q)
@@ -100,16 +120,16 @@ function M.draw(q)
   vim.bo[b].syntax = "OFF"
   local wo = vim.wo[q.win][0]
   wo.number, wo.relativenumber, wo.wrap, wo.cursorline = false, false, false, true
-  wo.signcolumn, wo.foldcolumn, wo.foldminlines = "yes:1", "0", 1
+  wo.signcolumn, wo.foldcolumn, wo.foldminlines = "yes:1", "0", 0
   vim.opt_local.fillchars:append({ fold = " " })
-  vim.opt_local.winhighlight:append({ QuickFixLine = "CursorLine" })
+  vim.opt_local.winhighlight:append({ QuickFixLine = "CursorLine", Folded = "Normal" })
   wo.foldtext = "v:lua.QuickfixView.foldtext()"
   wo.foldexpr = "v:lua.QuickfixView.fold(v:lnum)"
   wo.foldmethod, wo.foldlevel, wo.foldenable = "expr", 1, true
   api.nvim_buf_clear_namespace(b, ns, 0, -1)
   for _, g in ipairs(m.groups) do
     api.nvim_buf_set_extmark(b, ns, g.first - 1, 0, {
-      virt_lines_above = true, virt_lines = { heading(g, g.first == g.last and "·" or "▾") },
+      virt_lines_above = true, virt_lines = { heading(g, "▾") },
     })
   end
   for i, e in ipairs(m.items) do

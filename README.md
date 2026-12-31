@@ -1,6 +1,6 @@
 # nvim-quickfix
 
-在 Neovim 中用平铺窗口阅读原生 Quickfix 和 Location List。左侧列表保留焦点，右侧普通文件窗口负责预览和阅读。搜索、诊断和其他工具继续通过 Neovim 的原生 API 提供条目。
+在 Neovim 中用平铺窗口阅读原生 Quickfix 和 Location List。下方列表保留焦点，上方普通文件窗口负责预览和阅读。搜索、诊断和其他工具继续通过 Neovim 的原生 API 提供条目。
 
 ## 安装
 
@@ -11,7 +11,7 @@ return {
   "git@github.com:cx1995tju/nvim-quickfix.git",
   main = "quickfix",
   lazy = false,
-  opts = { width = 52, preview = true },
+  opts = { height = 10, preview = true },
   keys = {
     { "<leader>wQ", function() require("quickfix").open() end, desc = "Open / return to list" },
   },
@@ -27,7 +27,7 @@ return {
 3. 在阅读窗口用 `]q` 和 `[q` 切换条目。按上例配置的 `<leader>wQ` 返回列表，支持跨 Tab。普通文件内移动光标不会跟随更改列表索引。
 4. 用 `s` 选择条目，按 `zn` 将选中项保存到新的原生列表，按 Ctrl+o 回到原列表。
 
-Quickfix 全局共享，Location List 归属原文件窗口。关闭列表后，返回键可以重新打开它。若 Location List 的所属窗口也已关闭，插件会提示。没有关联列表时返回键打开当前 Tab 的 Quickfix。列表独占一个 Tab 时，首次需要显示文件会创建右侧窗口。
+Quickfix 全局共享，Location List 归属原文件窗口。关闭列表后，返回键可以重新打开它。若 Location List 的所属窗口也已关闭，插件会提示。没有关联列表时返回键打开当前 Tab 的 Quickfix。列表独占一个 Tab 时，首次需要显示文件会在上方创建阅读窗口。默认列表位于底部，沿用原生打开高度，可通过 `height` 设置，最多占屏幕高度的 45%。显式指定 `width` 时仍使用左侧布局。
 
 ## 快捷键
 
@@ -38,7 +38,7 @@ Quickfix 全局共享，Location List 归属原文件窗口。关闭列表后，
 | `]q` / `[q` | 下一条 / 上一条 |
 | `]Q` / `[Q` | 下一组 / 上一组的首条 |
 | `J` / `K` | 下一组 / 上一组 |
-| `za` / `zM` / `zR` | 切换当前组 / 折叠多条匹配的组 / 全部展开。单条匹配始终可见 |
+| `za` / `zM` / `zR` | 切换当前组 / 全部折叠 / 全部展开 |
 | Enter / `x` / `v` / `t` | 阅读 / 水平分屏 / 垂直分屏 / 新 Tab |
 | `p` / Ctrl+n / Ctrl+p | 开关自动预览 / 向下或向上滚动预览 |
 | Ctrl+o / Ctrl+i | 较旧 / 较新的原生列表 |
@@ -48,7 +48,7 @@ Quickfix 全局共享，Location List 归属原文件窗口。关闭列表后，
 | `y` / `a` | 复制 / 准备 AI 上下文，未选择时使用全部 |
 | `q` | 关闭列表 |
 
-连续出现的同一文件条目构成一组，保留原始顺序。每组用一行展示相对路径和数量。正文只显示行号，去掉行首缩进，保留表格和代码内部空白。跳转、复制和 AI 上下文仍使用原始列号与文本。每条结果对应一行，折叠后只显示组标题。
+连续出现的同一文件条目构成一组，保留原始顺序。每组先显示匹配数量，再显示灰色目录和青色文件名。正文只显示行号，去掉行首缩进，保留表格和代码内部空白。跳转、复制和 AI 上下文仍使用原始列号与文本。每条结果对应一行。按 `zM` 后每组只占一行，多条组显示数量和路径，单条组追加行号和正文。空间不足时单条组缩写目录，按 `za` 展开查看原路径。
 
 列表保留原生 `/` 和 `?` 搜索高亮。Winbar 显示查询词，插件不会自动给正文中的查询词上色。可用 `QuickfixPath`、`QuickfixMeta` 和 `QuickfixSelected` 自定义路径、辅助信息和选择标记的颜色。
 
