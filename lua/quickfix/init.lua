@@ -199,7 +199,7 @@ local function maps(b)
   map("H", "Find history", list.pick)
   map("y", "Copy entries", function(q) require("quickfix.actions").copy(q.model) end)
   map("a", "Prepare AI context", function(q) require("quickfix.actions").ai(q, config.ai or {}) end)
-  map("gh", "Quick reference", view.help)
+  map("gh", "Quick reference", function(q) require("quickfix.help").open(q) end)
   map("q", "Close list", function(q)
     local target = q.read or q.owner
     if #api.nvim_list_wins() == 1 then return vim.cmd("enew") end

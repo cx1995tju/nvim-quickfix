@@ -148,47 +148,4 @@ end
 
 function M.forget(b) models[b] = nil end
 
-function M.help(q)
-  local lines = {
-    " Actions   Selected items or all entries",
-    "  s            Toggle selection    S         Select / clear all",
-    "  zn           Keep selected       zN        Exclude selected",
-    "  y            Copy entries        a         Prepare AI context",
-    "",
-    " Open & Preview   Current entry",
-    "  Enter        Read                t         New tab",
-    "  x            Horizontal split    v         Vertical split",
-    "  p            Toggle preview      Ctrl+n/p  Scroll down / up",
-    "",
-    " Navigation",
-    "  ]q / [q      Next / previous entry",
-    "  ]Q / [Q      Next / previous file group (also J / K)",
-    "  Ctrl+o/i     Older / newer list  H         Find history",
-    "  <leader>wQ   Return to list      q         Close list",
-    "  za           Toggle group        zM / zR   Fold / open groups",
-  }
-  local width = math.min(66, vim.o.columns - 4)
-  local height = 0
-  local b = api.nvim_create_buf(false, true)
-  vim.bo[b].bufhidden = "wipe"
-  api.nvim_buf_set_lines(b, 0, -1, false, lines)
-  vim.bo[b].modifiable = false
-  for i, text in ipairs(lines) do
-    height = height + math.max(1, math.ceil(#text / width))
-    if text:match("^ %S") then api.nvim_buf_add_highlight(b, -1, "Title", i - 1, 0, -1) end
-  end
-  height = math.min(height, vim.o.lines - 4)
-  local w = api.nvim_open_win(b, true, {
-    relative = "editor", style = "minimal", border = "rounded", width = width, height = height,
-    row = math.floor((vim.o.lines - height - 3) / 2), col = math.floor((vim.o.columns - width - 2) / 2),
-    title = " " .. q.model.name .. " Help ", footer = " Esc / q / gh  Back ", footer_pos = "right",
-  })
-  vim.wo[w].wrap = true
-  for _, k in ipairs({ "q", "<Esc>", "gh" }) do
-    vim.keymap.set("n", k, function()
-      api.nvim_win_close(w, true)
-      if api.nvim_win_is_valid(q.win) then api.nvim_set_current_win(q.win) end
-    end, { buffer = b })
-  end
-end
 return M
